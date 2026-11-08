@@ -86,4 +86,10 @@ jobs:
           set -eu
           sum=$(sha256sum release/SHA256SUMS | cut -d' ' -f1)
           printf 'sha256(SHA256SUMS) = %s\n\nInstall: see README (pin AUDITSH_VERSION=%s and AUDITSH_SHA256=%s, obtained out of band).\n' "$sum" "$TAG" "$sum" > notes.md
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --verify-tag --notes-file notes.md release/*
+          # A release for this tag may already exist (workflow re-run, or it was created by hand).
+          # In that case keep it and only replace the assets instead of failing to create it again.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release/*
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --verify-tag --notes-file notes.md release/*
+          fi

@@ -348,8 +348,9 @@ GITHUB_TOKEN=... make release                   # builds, publishes, prints the 
 - the same tag object is already on origin (`git ls-remote`), and it points at HEAD.
 
 `make release` ends with `AUDITSH_SHA256 (sha256 of SHA256SUMS): <hash>`. Publish that hash out of band (for example a signed
-announcement): it is the trust anchor for `install.sh --sha256`. If the tag push also starts `release.yml`, only one of the two can
-create the release, so use one path per tag.
+announcement): it is the trust anchor for `install.sh --sha256`. If the tag push also starts `release.yml`, use one path per tag.
+Re-running `release.yml`, or starting it for a tag whose release was already created by hand, is safe: the workflow keeps the
+existing release and replaces its assets (`gh release upload --clobber`) instead of failing to create it again.
 
 ### Reproducing a release
 `make snapshot` does **not** reproduce a release's `SHA256SUMS`. It builds version `0.0.0~git<sha>`, so the package names and
