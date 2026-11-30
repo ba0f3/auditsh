@@ -41,6 +41,10 @@ The `botaudit` account can run only the exact argv forms in `/etc/auditsh/allowl
 `top -b -n1`, `free [-m|-h]`, `df [-h]`, `uptime`, `cat /proc/meminfo|/proc/<pid>/status|/proc/<pid>/smaps_rollup`,
 `systemctl status <unit> --no-pager`, `journalctl -u <unit> --since <today|yesterday|N h ago|YYYY-MM-DD[ HH:MM[:SS]]> --no-pager [-n N]`,
 sudo: `ss -tlnp`, `ss -ulnp`, `dmesg -T [--level=err|err,warn|emerg,alert,crit,err,warn]`.
+Network diagnostics include `ip [-s [-s]] link show [dev IFACE]`, `ip addr|address show [dev IFACE]`,
+`ip [-4|-6] route show`, `ip neigh show`, and `ip rule show`.
+Use `ethtool -S IFACE` or `ethtool --statistics IFACE` for driver statistics.
+Other supported queries are `ethtool (-i|-k|-g|-l|-a|-c) IFACE`. These forms run as `botaudit`.
 JVM (as the JVM's user, needs `--java-user`): `jcmd`/`jstat` forms, see [Java/JVM diagnostics](#javajvm-diagnostics-opt-in-per-java-user).
 System audit: `who`, `last -n N` (N 1-9999), `wtmpdb last -n N` (deb; Debian 13+ replaced util-linux `last`), `uname -a`, `dpkg-query -l` (deb) / `rpm -qa` (rpm),
 `systemctl list-units --failed --no-pager`, `systemctl list-timers --no-pager`, `getent passwd|group`,
@@ -48,6 +52,18 @@ sudo: `sshd -T`, `crontab -l -u root`, `nft list ruleset`, `auditctl -l`, `iptab
 `ip6tables -S`, `ip6tables -L -n -v`, `ip6tables-save` (exact argv; see [Symlinked binaries](#symlinked-binaries-iptables)).
 OS identification (auditsh's own reader, no `cat` binary): `cat /etc/os-release|/etc/redhat-release|/etc/debian_version|/etc/lsb-release`,
 and `lsb_release -a` (deb, if installed).
+
+Additional host checks run as `botaudit` on Ubuntu and CentOS.
+
+| Area | Commands |
+| --- | --- |
+| CPU, memory, I/O | `lscpu`, `vmstat 1 5`, `iostat -dx 1 3` (requires `sysstat`) |
+| Inodes, block devices, mounts | `df -i`, `lsblk -o NAME,TYPE,SIZE,FSTYPE,RO,ROTA`, `findmnt --kernel -o TARGET,SOURCE,FSTYPE` |
+| Running services and startup state | `systemctl list-units --type=service --state=running --no-pager`, `systemctl list-unit-files --type=service --no-pager` |
+| Clock sync and socket summary | `timedatectl status --no-pager`, `ss -s` |
+| AppArmor and SELinux | `aa-enabled` (Ubuntu/Debian, `apparmor`), `getenforce` (CentOS/RHEL, `libselinux-utils`) |
+| Kernel hardening and IP forwarding | `sysctl KEY`, where `KEY` is one of `kernel.randomize_va_space`, `kernel.kptr_restrict`, `kernel.dmesg_restrict`, `net.ipv4.ip_forward`, `net.ipv6.conf.all.forwarding` |
+
 Not available: less, more, vi, find, tar, awk, sed, sh, bash, env, xargs, tee, python, git, or anything else on GTFOBins.
 **pmap was dropped.** It needs a PID under sudo, and fixed-argv sudoers can't express that (see design.md §4).
 Use `cat /proc/<pid>/smaps_rollup` instead.
@@ -312,7 +328,7 @@ On a paused VM the fuzzer may report "fuzzing process hung"; replay the reported
   (status works for all). This is a deliberate choice: no sudo for pid args.
 - Running `systemctl status` and `journalctl` as non-root only shows what the user can see. Add `botaudit` to `systemd-journal`
   if you want full journal access (more disclosure).
-- The binary paths assume usrmerge (`/usr/bin/ss`). On RHEL, ss lives in `/usr/sbin/ss`. Edit allowlist.yaml and sudoers to match.
+- The binary paths assume usrmerge. The RHEL-family RPM uses `/usr/sbin/ss` and `/usr/sbin/ip`. Adjust the allowlist and, for sudo rules, sudoers to match other layouts.
 - Load and DoS: each session runs one command, capped at 15 s and 1 MiB. sshd `MaxStartups`/`MaxSessions` limit concurrency.
 - The timeout kills the process group. A sudo child runs as root, and sudo relays the kill to it.
 - Attribution: when `SSH_CONNECTION` is set but the key fingerprint can't be read (ExposeAuthInfo file
