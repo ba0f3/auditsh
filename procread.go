@@ -6,12 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 )
 
 // Only these exact /proc paths may be read; pid must be numeric (no self/thread-self/.. ).
-var procPathRE = regexp.MustCompile(`^/proc/(?:meminfo|fs/nfsd/versions|[1-9][0-9]{0,9}/(?:status|smaps_rollup))$`)
+var procPathRE = regexp.MustCompile(`^/proc/(?:meminfo|fs/nfsd/versions|net/softnet_stat|[1-9][0-9]{0,9}/(?:status|smaps_rollup))$`)
 
 // procRead copies an allowlisted /proc file to w. The path is re-validated here
 // regardless of config, and opened with O_NOFOLLOW so no final-component symlink is followed.
@@ -25,6 +26,10 @@ func procReadWith(path string, w io.Writer, open func(string) (io.ReadCloser, er
 	}
 	if blockedPath(path) {
 		return errors.New("path blocked")
+	}
+	if path == "/proc/net/softnet_stat" {
+		// /proc/net is the kernel's self/net alias; pin this one read to our own pid.
+		path = "/proc/" + strconv.Itoa(os.Getpid()) + "/net/softnet_stat"
 	}
 	// realpath must equal the requested path: no symlink anywhere in it.
 	if rp, err := filepath.EvalSymlinks(path); err != nil || rp != path {

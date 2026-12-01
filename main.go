@@ -23,6 +23,7 @@ var configPath = "/etc/auditsh/allowlist.yaml"
 
 const (
 	defaultTimeout = 15 * time.Second
+	captureTimeout = 65 * time.Second // timeout 60 + kill grace + output drain
 	defaultMaxOut  = 1 << 20
 	maxLogCmd      = 512
 )
@@ -106,6 +107,7 @@ func serve(e env) int {
 	// The overall deadline bounds the output path too: a client that stops reading cannot
 	// keep us (or the end record) waiting. outputGrace leaves time to flush after a timeout.
 	deadline := start.Add(e.opts.timeout + outputGrace)
+	stdout, stderr := e.stdout, e.stderr
 	e.stdout = newBoundedWriter(e.stdout, deadline)
 	e.stderr = newBoundedWriter(e.stderr, deadline)
 	finish := func(code int) int {
@@ -145,6 +147,12 @@ func serve(e env) int {
 	r, err := e.cfg.match(argv)
 	if err != nil {
 		return deny(err.Error())
+	}
+	if r.Path == tcpdumpHelperPath {
+		e.opts.timeout = captureTimeout
+		deadline = start.Add(captureTimeout + outputGrace)
+		e.stdout = newBoundedWriter(stdout, deadline)
+		e.stderr = newBoundedWriter(stderr, deadline)
 	}
 	le.Rule, le.Argv, le.Decision, le.Phase = r.ID, argv, "allow", "start"
 	// Fail closed: nothing executes unless the start record was accepted by syslog.

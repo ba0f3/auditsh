@@ -18,6 +18,8 @@ const internalProcRead = "internal:procread"
 // dockerHelperPath is the only path a docker: true rule may use (root-owned helper, deploy/docker/README.md).
 const dockerHelperPath = "/usr/local/sbin/auditsh-docker"
 
+const tcpdumpHelperPath = "/usr/local/sbin/auditsh-tcpdump"
+
 type rawRule struct {
 	Name    string   `yaml:"name"`
 	Path    string   `yaml:"path"`
@@ -139,6 +141,9 @@ func parseConfig(b []byte) (*config, error) {
 		}
 		if !r.Docker && r.Path == dockerHelperPath {
 			return nil, fmt.Errorf("rule %d: %s only via docker: true", i, dockerHelperPath)
+		}
+		if r.Path == tcpdumpHelperPath && (r.Name != "timeout" || !r.Sudo || r.JVM || r.Docker || r.Resolve || len(r.Args) != 8) {
+			return nil, fmt.Errorf("rule %d: tcpdump helper requires a sudo timeout rule with eight args", i)
 		}
 		if r.Resolve && (!resolveNames[r.Name] || r.Path != "/usr/sbin/"+r.Name) {
 			return nil, fmt.Errorf("rule %d: resolve only for /usr/sbin/{iptables,ip6tables}[-save]", i)

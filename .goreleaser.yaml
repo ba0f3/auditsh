@@ -48,6 +48,7 @@ checksum:
     - glob: allowlist.yaml
     - glob: install.sh
     - glob: deploy/auditsh-jvm
+    - glob: deploy/auditsh-tcpdump
     - glob: deploy/sudoers.botaudit
     - glob: deploy/sshd_config.d/50-botaudit.conf
 
@@ -98,6 +99,9 @@ nfpms:
         file_info: {mode: 0440, owner: root, group: root, mtime: "{{ .CommitDate }}"}
       - src: deploy/auditsh-jvm
         dst: /usr/local/sbin/auditsh-jvm
+        file_info: {mode: 0755, owner: root, group: root, mtime: "{{ .CommitDate }}"}
+      - src: deploy/auditsh-tcpdump
+        dst: /usr/local/sbin/auditsh-tcpdump
         file_info: {mode: 0755, owner: root, group: root, mtime: "{{ .CommitDate }}"}
       - src: deploy/sshd_config.d/50-botaudit.conf
         dst: /usr/share/auditsh/50-botaudit.conf

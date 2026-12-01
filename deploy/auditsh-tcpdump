@@ -1,0 +1,35 @@
+#!/bin/sh
+# Root policy gate for one bounded, non-promiscuous capture. No caller-controlled files or hooks.
+set -eu
+PATH=/usr/bin:/bin
+export PATH LC_ALL=C
+die() { printf 'auditsh-tcpdump: %s\n' "$*" >&2; exit 126; }
+[ "$#" = 8 ] || die "form not allowed"
+[ "$1" = 60 ] && [ "$2" = tcpdump ] && [ "$3" = -p ] && [ "$4" = -i ] &&
+  [ "$6" = -nn ] && [ "$7" = -c ] && [ "$8" = 5000 ] || die "form not allowed"
+iface=$5
+case $iface in ''|[-.]*|any|*[!A-Za-z0-9_.-]*) die "interface not allowed" ;; esac
+[ "${#iface}" -le 15 ] || die "interface not allowed"
+[ "$(id -u)" = 0 ] || die "must run as root via sudo"
+
+# Match the root-owned, non-writable path checks used by auditsh-jvm.
+safe() {
+  p=$1
+  while :; do
+    [ ! -L "$p" ] || die "$p is a symlink"
+    [ "$(stat -c %u -- "$p")" = 0 ] || die "$p not root-owned"
+    case $(stat -c %A -- "$p") in ?????w????|????????w?) die "$p group/world-writable" ;; esac
+    [ "$p" != / ] || return 0
+    p=$(dirname -- "$p")
+  done
+}
+capture=/usr/bin/tcpdump
+[ -e "$capture" ] || capture=/usr/sbin/tcpdump
+for bin in /usr/bin/env /usr/bin/timeout "$capture"; do
+  safe "$bin"
+  [ -f "$bin" ] && [ -x "$bin" ] || die "$bin not an executable regular file"
+done
+[ -d "/sys/class/net/$iface" ] || die "interface does not exist"
+# --foreground keeps tcpdump in sudo's process group; kill-after bounds a stuck capture.
+exec /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C \
+  /usr/bin/timeout --foreground --kill-after=2 60 "$capture" -p -i "$iface" -nn -c 5000

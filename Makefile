@@ -16,7 +16,7 @@ FUZZ_TARGETS := .:FuzzParseCommand .:FuzzAllowlistExec .:FuzzEnvSanitize .:FuzzL
   ./internal/dockerpolicy:FuzzValidate ./internal/dockerpolicy:FuzzRedactContainers \
   ./internal/dockerpolicy:FuzzRedactNetworks ./internal/dockerpolicy:FuzzRedactInfo \
   ./internal/dockerpolicy:FuzzRedactRaw ./cmd/auditsh-docker:FuzzHelperArgv
-SHELL_FILES  := install.sh build.sh packaging/*.sh tests/chroot-test.sh tests/pkg-test.sh tests/account-check-test.sh deploy/auditsh-jvm .github/scripts/*.sh
+SHELL_FILES  := install.sh build.sh packaging/*.sh tests/chroot-test.sh tests/pkg-test.sh tests/account-check-test.sh deploy/auditsh-jvm deploy/auditsh-tcpdump deploy/build-ha1-bundle.sh .github/scripts/*.sh
 
 .DEFAULT_GOAL := help
 .PHONY: help build test lint fuzz fuzz-long vuln check snapshot pkg release verify-release clean

@@ -103,7 +103,7 @@ ls /etc/sudoers.d/botaudit-jvm 2>&1
 t "--java-user jvmapp (generated sudoers)"
 useradd -M -s /usr/sbin/nologin jvmapp
 auditsh-setup --local --java-user jvmapp --java-user jvmapp >/dev/null; echo "rc=$?"
-stat -c '%U:%G %a %n' /usr/local/sbin/auditsh-jvm /etc/sudoers.d/botaudit-jvm /etc/auditsh/java-users; cat /etc/auditsh/java-users; grep -v '^#' /etc/sudoers.d/botaudit-jvm; visudo -c >/dev/null && echo visudo-ok
+stat -c '%U:%G %a %n' /usr/local/sbin/auditsh-jvm /usr/local/sbin/auditsh-tcpdump /etc/sudoers.d/botaudit-jvm /etc/auditsh/java-users; cat /etc/auditsh/java-users; grep -v '^#' /etc/sudoers.d/botaudit-jvm; visudo -c >/dev/null && echo visudo-ok
 sudo -l -U botaudit | grep -E 'auditsh-jvm|ss -tlnp' | sed 's/^ *//'
 
 t "e2e ssh"; /src/sl & sleep 0.3; /usr/sbin/sshd -o ListenAddress=127.0.0.1 -p 2222
@@ -233,7 +233,7 @@ pkill sshd; grep -o '"phase":"[a-z]*"\|"decision":"[a-z]*"\|"key_fp":"SHA256:[A-
 
 t "remove: $DEL"
 $DEL; echo "rc=$?"
-id botaudit 2>&1; ls /etc/ssh/sshd_config.d/50-botaudit.conf /etc/sudoers.d/botaudit /etc/sudoers.d/botaudit-jvm /usr/local/sbin/auditsh /usr/local/sbin/auditsh-jvm 2>&1; ls /etc/auditsh
+id botaudit 2>&1; ls /etc/ssh/sshd_config.d/50-botaudit.conf /etc/sudoers.d/botaudit /etc/sudoers.d/botaudit-jvm /usr/local/sbin/auditsh /usr/local/sbin/auditsh-jvm /usr/local/sbin/auditsh-tcpdump 2>&1; ls /etc/auditsh
 userdel jvmapp
 grep -n AcceptEnv /etc/ssh/sshd_config; /usr/sbin/sshd -t && echo sshd-ok
 

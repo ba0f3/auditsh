@@ -66,6 +66,9 @@ outer:
 		if len(r.Args) != len(args) {
 			continue
 		}
+		if r.Path == tcpdumpHelperPath && args[4] == "any" {
+			continue
+		}
 		for i, a := range args {
 			p := r.Args[i]
 			if strings.HasPrefix(a, "-") {

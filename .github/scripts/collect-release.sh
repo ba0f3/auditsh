@@ -13,7 +13,7 @@ for arch in amd64 arm64; do
   cp "$1" "release/auditsh-docker-linux-$arch"
 done
 cp dist/*.deb dist/*.rpm dist/SHA256SUMS release/
-cp allowlist.yaml install.sh deploy/auditsh-jvm deploy/sudoers.botaudit deploy/sshd_config.d/50-botaudit.conf release/
+cp allowlist.yaml install.sh deploy/auditsh-jvm deploy/auditsh-tcpdump deploy/sudoers.botaudit deploy/sshd_config.d/50-botaudit.conf release/
 cd release
 sha256sum -c --quiet SHA256SUMS
 [ "$(awk '{print $2}' SHA256SUMS | sort)" = "$(find . -maxdepth 1 -type f ! -name SHA256SUMS | sed "s|^\./||" | sort)" ] || { echo "SHA256SUMS does not list exactly release/*" >&2; exit 1; }

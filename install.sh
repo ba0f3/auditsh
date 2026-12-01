@@ -37,6 +37,7 @@ SUDOERS=/etc/sudoers.d/botaudit
 SUDOERS_JVM=/etc/sudoers.d/botaudit-jvm
 JAVA_USERS_FILE=/etc/auditsh/java-users
 JVM_HELPER=/usr/local/sbin/auditsh-jvm
+TCPDUMP_HELPER=/usr/local/sbin/auditsh-tcpdump
 JAVA_USERS=
 USER_NAME=botaudit
 HOME_DIR=/home/botaudit
@@ -112,7 +113,7 @@ parse_keys
 if [ "$MODE" = local ]; then
   # Package mode: binary, allowlist and sudoers are owned by the deb/rpm; only the drop-in comes from $PKG_SHARE.
   SRC=$PKG_SHARE
-  for f in "$BIN" "$JVM_HELPER" "$CONF_DIR/allowlist.yaml" "$SUDOERS" "$SRC/50-botaudit.conf"; do
+  for f in "$BIN" "$JVM_HELPER" "$TCPDUMP_HELPER" "$CONF_DIR/allowlist.yaml" "$SUDOERS" "$SRC/50-botaudit.conf"; do
     if [ ! -f "$f" ] || [ "$(stat -c %u "$f")" != 0 ]; then
       die "$f missing or not root-owned (is the auditsh package installed?)"
     fi
@@ -145,7 +146,7 @@ if [ "$DRY" = 0 ]; then "$SSHD" -t || die "sshd -t fails before any change; fix 
 check_uid_free
 
 if [ "$DRY" = 1 ]; then
-  [ "$MODE" = local ] || say "would install $BIN, $JVM_HELPER, $CONF_DIR/allowlist.yaml, $SUDOERS"
+  [ "$MODE" = local ] || say "would install $BIN, $JVM_HELPER, $TCPDUMP_HELPER, $CONF_DIR/allowlist.yaml, $SUDOERS"
   if [ -n "$JAVA_USERS" ]; then say "would write $SUDOERS_JVM and $JAVA_USERS_FILE for java user(s) $JAVA_USERS"
   else say "would remove $SUDOERS_JVM and $JAVA_USERS_FILE if present (no --java-user = revoke)"; fi
   say "would install $SSHD_DROPIN, $KEYS_FILE ($NKEYS key line(s))"
@@ -164,6 +165,7 @@ if [ "${NEW_KEYS_DIR:-0}" = 1 ]; then : > "$KEYS_DIR/.auditsh-created"; fi
 if [ "$MODE" != local ]; then
   install -o root -g root -m 0755 "$SRC/$ASSET" "$BIN"
   install -o root -g root -m 0755 "$SRC/auditsh-jvm" "$JVM_HELPER"
+  install -o root -g root -m 0755 "$SRC/auditsh-tcpdump" "$TCPDUMP_HELPER"
   install -o root -g root -m 0644 "$SRC/allowlist.yaml" "$CONF_DIR/allowlist.yaml"
   install -o root -g root -m 0440 "$SRC/sudoers.botaudit" "$SUDOERS"
 fi
@@ -370,7 +372,7 @@ reload_sshd() {
 
 # Files the install touches. Each is saved, or recorded as absent, before the first write.
 tracked() {
-  printf '%s\n' "$BIN" "$JVM_HELPER" "$CONF_DIR/allowlist.yaml" "$SUDOERS" "$SUDOERS_JVM" "$JAVA_USERS_FILE" "$SSHD_DROPIN" "$KEYS_FILE" \
+  printf '%s\n' "$BIN" "$JVM_HELPER" "$TCPDUMP_HELPER" "$CONF_DIR/allowlist.yaml" "$SUDOERS" "$SUDOERS_JVM" "$JAVA_USERS_FILE" "$SSHD_DROPIN" "$KEYS_FILE" \
     /etc/shells /etc/cron.deny /etc/at.deny /etc/ssh/sshd_config
   for f in /etc/ssh/sshd_config.d/*.conf; do [ -f "$f" ] && printf '%s\n' "$f"; done
   return 0
@@ -515,7 +517,7 @@ download_verify() {
   SRC=$TMP/src; mkdir -p "$SRC"
   say "version $VERSION ($ARCH)"
   base="https://github.com/$REPO/releases/download/$VERSION"
-  for f in SHA256SUMS "$ASSET" auditsh-jvm allowlist.yaml 50-botaudit.conf sudoers.botaudit; do
+  for f in SHA256SUMS "$ASSET" auditsh-jvm auditsh-tcpdump allowlist.yaml 50-botaudit.conf sudoers.botaudit; do
     fetch "$base/$f" "$SRC/$f" || die "download failed: $f"
   done
   if [ -n "$SUMS_SHA" ]; then
@@ -528,7 +530,7 @@ download_verify() {
       || die "--require-attestation: gh attestation verify failed (is gh authenticated?)"
     say "SHA256SUMS build provenance attestation verified"
   fi
-  for f in "$ASSET" auditsh-jvm allowlist.yaml 50-botaudit.conf sudoers.botaudit; do
+  for f in "$ASSET" auditsh-jvm auditsh-tcpdump allowlist.yaml 50-botaudit.conf sudoers.botaudit; do
     want=$(awk -v f="$f" '$2==f || $2=="*"f {print $1}' "$SRC/SHA256SUMS")
     [ -n "$want" ] || die "$f missing from SHA256SUMS"
     [ "$(sha256sum "$SRC/$f" | cut -d' ' -f1)" = "$want" ] || die "sha256 mismatch for $f"
@@ -560,7 +562,7 @@ uninstall() {
   fi
   run rm -rf -- "$HOME_DIR"
   run rm -f "$SUDOERS_JVM" "$JAVA_USERS_FILE"   # generated, never package-owned
-  if [ "$PKG" = 0 ]; then run rm -f "$SUDOERS" "$BIN" "$JVM_HELPER"; run rm -rf -- "$CONF_DIR"; fi
+  if [ "$PKG" = 0 ]; then run rm -f "$SUDOERS" "$BIN" "$JVM_HELPER" "$TCPDUMP_HELPER"; run rm -rf -- "$CONF_DIR"; fi
   if [ -f "$KEYS_DIR/.auditsh-created" ]; then run rm -f "$KEYS_DIR/.auditsh-created"; run rmdir "$KEYS_DIR" || true; fi
   if [ -f /etc/shells ]; then run sed -i '\#^/usr/local/sbin/auditsh$#d' /etc/shells; fi
   for f in /etc/cron.deny /etc/at.deny; do

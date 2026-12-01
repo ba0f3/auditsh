@@ -45,8 +45,26 @@ The `botaudit` account can run only the exact argv forms in `/etc/auditsh/allowl
 sudo: `ss -tlnp`, `ss -ulnp`, `dmesg -T [--level=err|err,warn|emerg,alert,crit,err,warn]`.
 Network diagnostics include `ip [-s [-s]] link show [dev IFACE]`, `ip addr|address show [dev IFACE]`,
 `ip [-4|-6] route show`, `ip neigh show`, and `ip rule show`.
-Use `ethtool -S IFACE` or `ethtool --statistics IFACE` for driver statistics.
-Other supported queries are `ethtool (-i|-k|-g|-l|-a|-c) IFACE`. These forms run as `botaudit`.
+Use `ethtool -S IFACE` for driver statistics.
+Only `ethtool (-i|-g|-l|-c|-k|-S) IFACE` is allowed. These forms run as `botaudit`.
+`ip -s -s link show IFACE` also works without `dev`; NIC names may contain up to 15 ASCII letters,
+digits, underscores, dots or hyphens and must start with a letter, digit or underscore.
+`cat /proc/net/softnet_stat` uses the internal proc reader. `nstat -az` reads absolute counters.
+The fixed sudo forms `conntrack -S`, `conntrack -C` and `conntrack -L -o extended` expose
+connection statistics and flow tuples. Mutation, event streaming and counter reset flags are denied.
+
+`timeout 60 tcpdump -p -i IFACE -nn -c 5000` runs the root-owned `auditsh-tcpdump` helper.
+The helper checks every argument again, rejects the pseudo-interface `any`, validates root-owned
+binary paths, and runs tcpdump without a shell, promiscuous mode, output files or hooks.
+The capture ends at 5,000 packets or 60 seconds, with a 2-second kill grace. auditsh and sudo give
+only this helper 65 seconds, keeping the ordinary 15-second limit for every other command.
+The shared 1 MiB output cap can end a capture before 5,000 packets. Capture output may expose
+traffic metadata or decoded application data; it is returned to the client and is not written to a pcap.
+
+`systemctl list-timers --all` also works without a pager flag. The shorthand log forms are
+`journalctl -u cron --since TIME` and `journalctl -u haproxy --since TIME --until TIME`.
+Use `today`, `yesterday`, `N hours ago`, or a quoted `YYYY-MM-DD HH:MM:SS` for `TIME`.
+Paging stays disabled. Journal access remains limited to the `botaudit` user's permissions.
 JVM (as the JVM's user, needs `--java-user`): `jcmd`/`jstat` forms, see [Java/JVM diagnostics](#javajvm-diagnostics-opt-in-per-java-user).
 System audit: `who`, `last -n N` (N 1-9999), `wtmpdb last -n N` (deb; Debian 13+ replaced util-linux `last`), `uname -a`, `uname -r`, `dpkg-query -l` (deb) / `rpm -qa` (rpm),
 `systemctl list-units --failed --no-pager`, `systemctl list-timers --no-pager`, `getent passwd|group`,
@@ -319,9 +337,11 @@ On a paused VM the fuzzer may report "fuzzing process hung"; replay the reported
 - Binary: root 0755. Config: root 0644 in a root 0755 dir. Both are checked at runtime.
 - sshd: no TTY, all forwarding off, publickey only, low `MaxSessions`, client-alive timeouts.
   In authorized_keys, `restrict,command=` is a second layer in case the Match block gets removed.
-- sudo: fixed argv only, no wildcards or regex, `NOEXEC` except the three UFW status forms above,
+- sudo: fixed argv except the capture helper's independently validated arguments, no wildcards or regex,
+  `NOEXEC` except the capture helper and the three UFW status forms above,
   `env_reset`, `!setenv`, `secure_path`, `!log_output`,
-  `command_timeout=15s`. sudo I/O logging is off on purpose: it would keep copies of `crontab`, `sshd -T` and firewall
+  `command_timeout=15s`, overridden to 65s only for `/usr/local/sbin/auditsh-tcpdump`.
+  sudo I/O logging is off on purpose: it would keep copies of `crontab`, `sshd -T` and firewall
   output under /var/log/sudo-io. auditsh's own audit log (argv, exit, sizes) still records every call. sudo may still run the
   command in its own session, so `command_timeout` and auditsh's WaitDelay bound it, not only auditsh's group kill.
   No sudo 1.9.10 features are used, so older sudo works too.
@@ -338,7 +358,8 @@ On a paused VM the fuzzer may report "fuzzing process hung"; replay the reported
 - Running `systemctl status` and `journalctl` as non-root only shows what the user can see. Add `botaudit` to `systemd-journal`
   if you want full journal access (more disclosure).
 - The binary paths assume usrmerge. The RHEL-family RPM uses `/usr/sbin/ss` and `/usr/sbin/ip`. Adjust the allowlist and, for sudo rules, sudoers to match other layouts.
-- Load and DoS: each session runs one command, capped at 15 s and 1 MiB. sshd `MaxStartups`/`MaxSessions` limit concurrency.
+- Load and DoS: each session runs one command, capped at 15 s and 1 MiB, except the bounded capture
+  with a 65 s outer limit. sshd `MaxStartups`/`MaxSessions` limit concurrency.
 - The timeout kills the process group. A sudo child runs as root, and sudo relays the kill to it.
 - Attribution: when `SSH_CONNECTION` is set but the key fingerprint can't be read (ExposeAuthInfo file
   missing, empty or unparseable), auditsh denies with reason `no key_fp`. sshd deletes that file at session

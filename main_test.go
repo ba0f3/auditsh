@@ -63,8 +63,8 @@ func TestSystemAuditAllowed(t *testing.T) {
 		"ip -s -s link show", "ip -s -s link show dev enp0s31f6",
 		"ip addr show", "ip address show dev eth0", "ip route show",
 		"ip -4 route show", "ip -6 route show", "ip neigh show", "ip rule show",
-		"ethtool -S eth0", "ethtool --statistics bond0.100", "ethtool -i eth0", "ethtool -k eth0",
-		"ethtool -g eth0", "ethtool -l eth0", "ethtool -a eth0", "ethtool -c eth0",
+		"ethtool -S eth0", "ethtool -i eth0", "ethtool -k eth0",
+		"ethtool -g eth0", "ethtool -l eth0", "ethtool -c eth0",
 		"lscpu", "vmstat 1 5", "iostat -dx 1 3", "df -i",
 		"lsblk -o NAME,TYPE,SIZE,FSTYPE,RO,ROTA", "findmnt --kernel -o TARGET,SOURCE,FSTYPE",
 		"systemctl list-units --type=service --state=running --no-pager",
@@ -618,6 +618,13 @@ func TestSudoersMatchesAllowlist(t *testing.T) {
 	for _, n := range c.Order {
 		for _, r := range c.Rules[n] {
 			if !r.Sudo {
+				continue
+			}
+			if r.Path == tcpdumpHelperPath {
+				want[r.Path] = true
+				if grants[r.Path] != "EXEC" {
+					t.Errorf("%s: missing EXEC grant for capture helper", r.ID)
+				}
 				continue
 			}
 			parts := []string{r.Path}

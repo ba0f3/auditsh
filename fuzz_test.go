@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -110,7 +111,10 @@ func FuzzAllowlistExec(f *testing.F) {
 		"journalctl -u a.service --since today --no-pager -n 5", "cat /proc/1/status", "systemctl status a@b.timer --no-pager",
 		"jcmd 1234 VM.uptime", "jstat -gcutil 1234", "cat /etc/os-release", "cat /etc/debian_version", "iptables -S",
 		"cat /proc/fs/nfsd/versions", "cat /etc/exports", "uname -r", "systemctl status nfs-server",
-		"ufw status", "ufw status verbose", "ufw status numbered"} {
+		"ufw status", "ufw status verbose", "ufw status numbered",
+		"timeout 60 tcpdump -p -i vlan.1010 -nn -c 5000", "conntrack -L -o extended", "nstat -az",
+		"ip -s -s link show ens2f1", "cat /proc/net/softnet_stat", "systemctl list-timers --all",
+		"journalctl -u cron --since today", "journalctl -u haproxy --since today --until today"} {
 		f.Add(s)
 	}
 	cfg := defaultCfg(f)
@@ -254,6 +258,7 @@ func FuzzProcRead(f *testing.F) {
 	f.Add("/proc/self/environ", []byte("x"), uint16(5))
 	f.Add("/etc/shadow", []byte(""), uint16(5))
 	f.Add("/proc/1/../../etc/shadow", []byte(""), uint16(5))
+	f.Add("/proc/net/softnet_stat", []byte("00000001\n"), uint16(100))
 	r := &rule{Name: "cat", Path: internalProcRead, ID: "cat#0"}
 	f.Fuzz(func(t *testing.T, path string, data []byte, cap uint16) {
 		var opened []string
@@ -266,7 +271,11 @@ func FuzzProcRead(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(opened) > 1 || (len(opened) == 1 && (opened[0] != path || !procPathRE.MatchString(path) || blockedPath(path))) {
+		wantPath := path
+		if path == "/proc/net/softnet_stat" {
+			wantPath = "/proc/" + strconv.Itoa(os.Getpid()) + "/net/softnet_stat"
+		}
+		if len(opened) > 1 || (len(opened) == 1 && (opened[0] != wantPath || !procPathRE.MatchString(path) || blockedPath(path))) {
 			t.Fatalf("opened %q for %q", opened, path)
 		}
 		if len(opened) == 0 {
