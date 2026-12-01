@@ -89,7 +89,7 @@ func checkResolved(path string, ownerUID uint32) error {
 	return nil
 }
 
-// internalFileRead serves a fixed set of OS identification files (no cat binary).
+// internalFileRead serves fixed OS identification and NFS exports files (no cat binary).
 const internalFileRead = "internal:fileread"
 
 // osFiles is the complete list of paths internal:fileread will ever open. Exact strings only.
@@ -98,6 +98,7 @@ var osFiles = map[string]bool{
 	"/etc/redhat-release": true,
 	"/etc/debian_version": true,
 	"/etc/lsb-release":    true,
+	"/etc/exports":        true,
 }
 
 // osTargetRE limits where an os file's symlink chain may end (e.g. /usr/lib/os-release,
@@ -106,7 +107,7 @@ var osTargetRE = regexp.MustCompile(`^/(?:etc|usr/lib)/[a-z][a-z0-9_-]{0,31}[-_]
 
 const maxOSFile = 64 << 10
 
-// osFileRead copies one whitelisted OS identification file to w: root-owned symlink chain,
+// osFileRead copies one allowlisted file to w: root-owned symlink chain,
 // world-readable regular target, at most maxOSFile bytes.
 func osFileRead(path string, w io.Writer, ownerUID uint32) error {
 	if !osFiles[path] {
@@ -116,7 +117,8 @@ func osFileRead(path string, w io.Writer, ownerUID uint32) error {
 	if err != nil {
 		return err
 	}
-	if !osTargetRE.MatchString(target) || blockedPath(target) || strings.Contains(target, "..") {
+	if (path == "/etc/exports" && target != path) ||
+		(path != "/etc/exports" && !osTargetRE.MatchString(target)) || blockedPath(target) || strings.Contains(target, "..") {
 		return errors.New("path resolves elsewhere")
 	}
 	f, err := os.OpenFile(target, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)

@@ -14,6 +14,7 @@ commands:
   - {name: free, path: /usr/bin/free, args: ['-m']}
   - {name: free, path: /usr/bin/free, args: ['-h']}
   - {name: cat, path: 'internal:procread', args: ['/proc/(meminfo|[1-9][0-9]{0,9}/(status|smaps_rollup))']}
+  - {name: cat, path: 'internal:procread', args: ['/proc/fs/nfsd/versions']}
   - {name: ss, path: /usr/bin/ss, sudo: true, args: ['-tlnp']}
   - {name: ss, path: /usr/bin/ss, sudo: true, args: ['-ulnp']}
   # Read-only network diagnostics. Device names are capped at 15 ASCII characters.
@@ -38,7 +39,9 @@ commands:
   - {name: ethtool, path: /usr/sbin/ethtool, args: ['-l', '[A-Za-z0-9_.-]{1,15}']}
   - {name: ethtool, path: /usr/sbin/ethtool, args: ['-a', '[A-Za-z0-9_.-]{1,15}']}
   - {name: ethtool, path: /usr/sbin/ethtool, args: ['-c', '[A-Za-z0-9_.-]{1,15}']}
-  - {name: systemctl, path: /usr/bin/systemctl, args: ['status', '[A-Za-z0-9@._-]{1,128}\.(service|socket|timer)', '--no-pager']}
+  # SYSTEMD_PAGER= disables paging even when the client omits --no-pager.
+  - {name: systemctl, path: /usr/bin/systemctl, args: ['status', '([A-Za-z0-9@._-]{1,128}\.(service|socket|timer)|[A-Za-z0-9@_][A-Za-z0-9@_-]{0,127})', '--no-pager']}
+  - {name: systemctl, path: /usr/bin/systemctl, args: ['status', '([A-Za-z0-9@._-]{1,128}\.(service|socket|timer)|[A-Za-z0-9@_][A-Za-z0-9@_-]{0,127})']}
   - {name: journalctl, path: /usr/bin/journalctl, args: ['-u', '[A-Za-z0-9@._-]{1,128}\.(service|socket|timer)', '--since', '(today|yesterday|[1-9][0-9]{0,3} ?(min|h|hour|hours|d|day|days) ago|[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2}(:[0-9]{2})?)?)', '--no-pager']}
   - {name: journalctl, path: /usr/bin/journalctl, args: ['-u', '[A-Za-z0-9@._-]{1,128}\.(service|socket|timer)', '--since', '(today|yesterday|[1-9][0-9]{0,3} ?(min|h|hour|hours|d|day|days) ago|[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2}(:[0-9]{2})?)?)', '--no-pager', '-n', '[1-9][0-9]{0,3}']}
   - {name: df, path: /usr/bin/df, args: []}
@@ -50,9 +53,9 @@ commands:
   - {name: dmesg, path: /usr/bin/dmesg, sudo: true, args: ['-T', '--level=emerg,alert,crit,err,warn']}
 
   # --- system audit -------------------------------------------------------------------------
-  # Basic host-audit reads. Fixed argv only; nothing here writes, refreshes, execs or pages
-  # (systemctl always gets --no-pager; the env already sets PAGER=cat, SYSTEMD_PAGER= ).
-  # sudo entries must match deploy/sudoers.botaudit exactly (NOEXEC, no wildcards).
+  # Basic host-audit reads. Fixed argv only; nothing here writes, refreshes or pages
+  # (the env sets PAGER=cat, SYSTEMD_PAGER= to disable paging).
+  # sudo entries must match deploy/sudoers.botaudit exactly (no wildcards; UFW alone needs EXEC).
   # '# deb-only' / '# rpm-only' lines are dropped from the other package's copy by packaging/stage.sh;
   # the release allowlist keeps both (a missing binary fails closed at exec time).
   # who: current logins (utmp read).
@@ -62,8 +65,9 @@ commands:
   # Debian 13+: util-linux no longer ships last; /usr/bin/last is a symlink to wtmpdb (refused), so
   # call wtmpdb directly. Debian <= 12 still uses util-linux last above (wtmpdb absent: clean failure).
   - {name: wtmpdb, path: /usr/bin/wtmpdb, args: ['last', '-n', '[1-9][0-9]{0,3}']}  # deb-only
-  # uname -a: kernel version/arch.
+  # uname: kernel version/arch or just the release.
   - {name: uname, path: /usr/bin/uname, args: ['-a']}
+  - {name: uname, path: /usr/bin/uname, args: ['-r']}
   # CPU, memory and storage. The sampling commands finish within the 15 s timeout.
   - {name: lscpu, path: /usr/bin/lscpu, args: []}
   - {name: vmstat, path: /usr/bin/vmstat, args: ['1', '5']}
@@ -94,6 +98,10 @@ commands:
   - {name: crontab, path: /usr/bin/crontab, sudo: true, args: ['-l', '-u', 'root']}
   - {name: nft, path: /usr/sbin/nft, sudo: true, args: ['list', 'ruleset']}
   - {name: auditctl, path: /usr/sbin/auditctl, sudo: true, args: ['-l']}
+  # UFW status runs iptables children, so these exact forms need EXEC in sudoers.
+  - {name: ufw, path: /usr/sbin/ufw, sudo: true, args: ['status']}
+  - {name: ufw, path: /usr/sbin/ufw, sudo: true, args: ['status', 'verbose']}
+  - {name: ufw, path: /usr/sbin/ufw, sudo: true, args: ['status', 'numbered']}
   # iptables/ip6tables (old hosts without nft; legacy or nft backend). /usr/sbin/iptables is a
   # symlink (-> /etc/alternatives/... -> xtables-{nft,legacy}-multi), so `resolve: true`: auditsh
   # requires every link, every directory and the final binary to be root-owned and not
@@ -106,12 +114,13 @@ commands:
   - {name: ip6tables, path: /usr/sbin/ip6tables, sudo: true, resolve: true, args: ['-S']}
   - {name: ip6tables, path: /usr/sbin/ip6tables, sudo: true, resolve: true, args: ['-L', '-n', '-v']}
   - {name: ip6tables-save, path: /usr/sbin/ip6tables-save, sudo: true, resolve: true, args: []}
-  # OS identification, served by auditsh itself (internal:fileread): only these four exact paths,
+  # OS identification and NFS exports, served by auditsh itself (internal:fileread): exact paths,
   # root-owned symlink chain (e.g. /etc/os-release -> /usr/lib/os-release), world-readable, 64 KiB cap.
   - {name: cat, path: 'internal:fileread', args: ['/etc/os-release']}
   - {name: cat, path: 'internal:fileread', args: ['/etc/redhat-release']}
   - {name: cat, path: 'internal:fileread', args: ['/etc/debian_version']}
   - {name: cat, path: 'internal:fileread', args: ['/etc/lsb-release']}
+  - {name: cat, path: 'internal:fileread', args: ['/etc/exports']}
   - {name: lsb_release, path: /usr/bin/lsb_release, args: ['-a']}  # deb-only
 # ---- BEGIN Java/JVM diagnostics (jvm: true) ----
 # path = root-owned helper /usr/local/sbin/auditsh-jvm, run as `sudo -n -u <pid owner> -- helper <name> <args>`.

@@ -144,7 +144,7 @@ func parseConfig(b []byte) (*config, error) {
 			return nil, fmt.Errorf("rule %d: resolve only for /usr/sbin/{iptables,ip6tables}[-save]", i)
 		}
 		if r.Path == internalFileRead && (len(r.Args) != 1 || !osFiles[r.Args[0]]) {
-			return nil, fmt.Errorf("rule %d: fileread rule needs exactly one fixed os file path", i)
+			return nil, fmt.Errorf("rule %d: fileread rule needs exactly one fixed file path", i)
 		}
 		nr := &rule{Name: r.Name, Path: r.Path, Sudo: r.Sudo, JVM: r.JVM, Docker: r.Docker, Resolve: r.Resolve}
 		for _, p := range r.Args {

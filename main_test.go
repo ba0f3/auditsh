@@ -583,29 +583,34 @@ func TestLogEscapesDELAndC1(t *testing.T) {
 	}
 }
 
-// Every sudo rule in allowlist.yaml must have an exact fixed-argv NOEXEC grant in
+// Every sudo rule in allowlist.yaml must have an exact fixed-argv grant in
 // deploy/sudoers.botaudit, and every sudoers grant must correspond to a sudo rule.
 func TestSudoersMatchesAllowlist(t *testing.T) {
 	b, err := os.ReadFile("deploy/sudoers.botaudit")
 	if err != nil {
 		t.Fatal(err)
 	}
-	grants := map[string]bool{}
+	grants := map[string]string{}
 	for _, ln := range strings.Split(string(b), "\n") {
-		const pfx = "botaudit ALL=(root) NOPASSWD: NOEXEC: "
+		const pfx = "botaudit ALL=(root) NOPASSWD: "
 		if !strings.HasPrefix(ln, "botaudit ") {
 			continue
 		}
 		if !strings.HasPrefix(ln, pfx) {
-			t.Errorf("sudoers grant without NOPASSWD: NOEXEC: %q", ln)
+			t.Errorf("sudoers grant without NOPASSWD: %q", ln)
 			continue
 		}
-		for _, g := range strings.Split(strings.ReplaceAll(ln[len(pfx):], "\\,", "\x00"), ", ") {
+		tag, commands, ok := strings.Cut(ln[len(pfx):], ": ")
+		if !ok || (tag != "NOEXEC" && tag != "EXEC") {
+			t.Errorf("sudoers grant without EXEC/NOEXEC: %q", ln)
+			continue
+		}
+		for _, g := range strings.Split(strings.ReplaceAll(commands, "\\,", "\x00"), ", ") {
 			g = strings.ReplaceAll(g, "\x00", ",")
 			if strings.ContainsAny(strings.TrimSuffix(g, ` ""`), "*?[]^$\"") {
 				t.Errorf("sudoers wildcard/regex in %q", g)
 			}
-			grants[g] = true
+			grants[g] = tag
 		}
 	}
 	c := defaultCfg(t)
@@ -627,8 +632,12 @@ func TestSudoersMatchesAllowlist(t *testing.T) {
 			}
 			g := strings.Join(parts, " ")
 			want[g] = true
-			if !grants[g] {
-				t.Errorf("%s: no sudoers grant for %q", r.ID, g)
+			tag := "NOEXEC"
+			if g == "/usr/sbin/ufw status" || g == "/usr/sbin/ufw status verbose" || g == "/usr/sbin/ufw status numbered" {
+				tag = "EXEC"
+			}
+			if grants[g] != tag {
+				t.Errorf("%s: need %s sudoers grant for %q, got %q", r.ID, tag, g, grants[g])
 			}
 		}
 	}

@@ -108,7 +108,9 @@ func indepAllows(rules []indepRule, path string, sudo, jvm bool, argv []string) 
 func FuzzAllowlistExec(f *testing.F) {
 	for _, s := range []string{"ps aux", "ps -eo pid,rss,comm --sort=-rss", "ss -tlnp", "dmesg -T --level=err,warn",
 		"journalctl -u a.service --since today --no-pager -n 5", "cat /proc/1/status", "systemctl status a@b.timer --no-pager",
-		"jcmd 1234 VM.uptime", "jstat -gcutil 1234", "cat /etc/os-release", "cat /etc/debian_version", "iptables -S"} {
+		"jcmd 1234 VM.uptime", "jstat -gcutil 1234", "cat /etc/os-release", "cat /etc/debian_version", "iptables -S",
+		"cat /proc/fs/nfsd/versions", "cat /etc/exports", "uname -r", "systemctl status nfs-server",
+		"ufw status", "ufw status verbose", "ufw status numbered"} {
 		f.Add(s)
 	}
 	cfg := defaultCfg(f)
@@ -130,8 +132,7 @@ func FuzzAllowlistExec(f *testing.F) {
 			return
 		}
 		if r.Path == internalFileRead {
-			// served in-process by the OS-id file reader, never exec'd: only the
-			// rule's one fixed path, which must be one of the known OS id files
+			// Served in-process, never exec'd: only the rule's one fixed file path.
 			if argv[0] != "cat" || len(argv) != 2 || len(r.Args) != 1 || argv[1] != r.Args[0].literal || !osFiles[argv[1]] {
 				t.Fatalf("fileread rule accepted %q", argv)
 			}

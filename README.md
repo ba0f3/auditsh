@@ -24,7 +24,8 @@ The `botaudit` account can run only the exact argv forms in `/etc/auditsh/allowl
    Before exec, the binary (and `/usr/bin/sudo` for sudo rules) and every parent directory have to be
    root-owned, not symlinks, and not group- or world-writable.
    `sudo: true` rules run `/usr/bin/sudo -n -- <abs path> <args>`.
-5. `cat` is not executed. auditsh reads `/proc/meminfo`, `/proc/<pid>/status` and `/proc/<pid>/smaps_rollup` itself.
+5. `cat` is not executed. auditsh reads `/proc/meminfo`, `/proc/<pid>/status`, `/proc/<pid>/smaps_rollup`
+   and `/proc/fs/nfsd/versions` itself, along with the fixed files listed below.
    The pid must be numeric, so `self` and `..` are rejected. The realpath has to equal the requested path,
    the file is opened with `O_NOFOLLOW`, and there is a hard denylist (shadow, gshadow, `*.key`, `.env`, `/root`, `/etc/ssh/*key*`).
 6. A denial writes one `phase:"deny"` record. An allowed command writes a `phase:"start"` record
@@ -39,19 +40,23 @@ The `botaudit` account can run only the exact argv forms in `/etc/auditsh/allowl
 ## Default commands
 `ps aux | ps -eo <fmt> [--sort=-rss|--sort=-%mem]` (fmt from pid,ppid,user,rss,vsz,%mem,%cpu,comm,etime,stat,nlwp),
 `top -b -n1`, `free [-m|-h]`, `df [-h]`, `uptime`, `cat /proc/meminfo|/proc/<pid>/status|/proc/<pid>/smaps_rollup`,
-`systemctl status <unit> --no-pager`, `journalctl -u <unit> --since <today|yesterday|N h ago|YYYY-MM-DD[ HH:MM[:SS]]> --no-pager [-n N]`,
+`systemctl status <unit> [--no-pager]` (the `.service` suffix may be omitted; paging stays disabled),
+`journalctl -u <unit> --since <today|yesterday|N h ago|YYYY-MM-DD[ HH:MM[:SS]]> --no-pager [-n N]`,
 sudo: `ss -tlnp`, `ss -ulnp`, `dmesg -T [--level=err|err,warn|emerg,alert,crit,err,warn]`.
 Network diagnostics include `ip [-s [-s]] link show [dev IFACE]`, `ip addr|address show [dev IFACE]`,
 `ip [-4|-6] route show`, `ip neigh show`, and `ip rule show`.
 Use `ethtool -S IFACE` or `ethtool --statistics IFACE` for driver statistics.
 Other supported queries are `ethtool (-i|-k|-g|-l|-a|-c) IFACE`. These forms run as `botaudit`.
 JVM (as the JVM's user, needs `--java-user`): `jcmd`/`jstat` forms, see [Java/JVM diagnostics](#javajvm-diagnostics-opt-in-per-java-user).
-System audit: `who`, `last -n N` (N 1-9999), `wtmpdb last -n N` (deb; Debian 13+ replaced util-linux `last`), `uname -a`, `dpkg-query -l` (deb) / `rpm -qa` (rpm),
+System audit: `who`, `last -n N` (N 1-9999), `wtmpdb last -n N` (deb; Debian 13+ replaced util-linux `last`), `uname -a`, `uname -r`, `dpkg-query -l` (deb) / `rpm -qa` (rpm),
 `systemctl list-units --failed --no-pager`, `systemctl list-timers --no-pager`, `getent passwd|group`,
 sudo: `sshd -T`, `crontab -l -u root`, `nft list ruleset`, `auditctl -l`, `iptables -S`, `iptables -L -n -v`, `iptables-save`,
 `ip6tables -S`, `ip6tables -L -n -v`, `ip6tables-save` (exact argv; see [Symlinked binaries](#symlinked-binaries-iptables)).
 OS identification (auditsh's own reader, no `cat` binary): `cat /etc/os-release|/etc/redhat-release|/etc/debian_version|/etc/lsb-release`,
 and `lsb_release -a` (deb, if installed).
+NFS: `cat /proc/fs/nfsd/versions`, `cat /etc/exports`, `systemctl status nfs-server`.
+UFW, if installed: `ufw status`, `ufw status verbose`, `ufw status numbered` via sudo.
+Only status queries are allowed. These exact sudoers grants use `EXEC` because UFW runs iptables children.
 
 Additional host checks run as `botaudit` on Ubuntu and CentOS.
 
@@ -88,11 +93,14 @@ chain, so re-resolution by sudo/exec after the check is not an escalation path. 
 `modprobe` table modules; NOEXEC blocks that, so on a host without the modules loaded the command fails
 rather than loading them.
 
-`internal:fileread` serves exactly `/etc/os-release`, `/etc/redhat-release`, `/etc/debian_version` and
+For OS identification, `internal:fileread` serves `/etc/os-release`, `/etc/redhat-release`, `/etc/debian_version` and
 `/etc/lsb-release` (fixed list in the binary; config can only name those). The same root-owned chain rule
 applies (`/etc/os-release -> ../usr/lib/os-release`, `/etc/redhat-release -> rocky-release`), the target must
 be `/etc/*-release|version` or `/usr/lib/*-release`, a world-readable root-owned regular file, and at most
 64 KiB is returned.
+The same reader also serves `/etc/exports`, with the same ownership, permission and size checks,
+and requires its resolved path to remain `/etc/exports`. A non-world-readable exports file is refused.
+`/proc/fs/nfsd/versions` uses the proc reader and may be absent when the NFS server is not loaded.
 
 ## Java/JVM diagnostics (opt-in per Java user)
 Forms (block `BEGIN Java/JVM diagnostics` in allowlist.yaml): `jcmd <pid> GC.heap_info|Thread.print|VM.flags|VM.uptime|VM.version`,
@@ -311,7 +319,8 @@ On a paused VM the fuzzer may report "fuzzing process hung"; replay the reported
 - Binary: root 0755. Config: root 0644 in a root 0755 dir. Both are checked at runtime.
 - sshd: no TTY, all forwarding off, publickey only, low `MaxSessions`, client-alive timeouts.
   In authorized_keys, `restrict,command=` is a second layer in case the Match block gets removed.
-- sudo: fixed argv only, no wildcards or regex, `NOEXEC`, `env_reset`, `!setenv`, `secure_path`, `!log_output`,
+- sudo: fixed argv only, no wildcards or regex, `NOEXEC` except the three UFW status forms above,
+  `env_reset`, `!setenv`, `secure_path`, `!log_output`,
   `command_timeout=15s`. sudo I/O logging is off on purpose: it would keep copies of `crontab`, `sshd -T` and firewall
   output under /var/log/sudo-io. auditsh's own audit log (argv, exit, sizes) still records every call. sudo may still run the
   command in its own session, so `command_timeout` and auditsh's WaitDelay bound it, not only auditsh's group kill.

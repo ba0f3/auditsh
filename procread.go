@@ -11,7 +11,7 @@ import (
 )
 
 // Only these exact /proc paths may be read; pid must be numeric (no self/thread-self/.. ).
-var procPathRE = regexp.MustCompile(`^/proc/(?:meminfo|[1-9][0-9]{0,9}/(?:status|smaps_rollup))$`)
+var procPathRE = regexp.MustCompile(`^/proc/(?:meminfo|fs/nfsd/versions|[1-9][0-9]{0,9}/(?:status|smaps_rollup))$`)
 
 // procRead copies an allowlisted /proc file to w. The path is re-validated here
 // regardless of config, and opened with O_NOFOLLOW so no final-component symlink is followed.
